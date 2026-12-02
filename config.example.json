@@ -1,0 +1,20 @@
+{
+  "apiBase": "https://generativelanguage.googleapis.com/v1beta/openai",
+  "model": "gemini-3-flash-preview",
+  "reasoningEffort": "minimal",
+  "apiKey": "PASTE_GEMINI_KEY",
+  "maxWidth": 1600,
+  "autoCopy": true,
+  "fallbacks": [
+    {
+      "apiBase": "https://api.groq.com/openai/v1",
+      "model": "qwen/qwen3.8-27b",
+      "apiKey": "PASTE_GROQ_KEY"
+    },
+    {
+      "apiBase": "https://openrouter.ai/api/v1",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "apiKey": "PASTE_OPENROUTER_KEY"
+    }
+  ]
+}

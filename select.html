@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Select Region</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: transparent;
+      cursor: crosshair;
+    }
+    #screenshot {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: fill;
+      pointer-events: none;
+    }
+    #dim {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+    #marquee {
+      position: fixed;
+      display: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+      background: rgba(255, 255, 255, 0.08);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <img id="screenshot" alt="" />
+  <div id="dim"></div>
+  <div id="marquee"></div>
+
+  <script>
+    const screenshot = document.getElementById('screenshot');
+    const marquee = document.getElementById('marquee');
+
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+
+    window.overlayAPI.onSelectorImage((dataUrl) => {
+      screenshot.src = dataUrl;
+    });
+
+    document.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      dragging = false;
+      marquee.style.display = 'none';
+      window.overlayAPI.sendSelectionCancel();
+    });
+
+    document.addEventListener('mousedown', (e) => {
+      if (e.button === 2) {
+        e.preventDefault();
+        dragging = false;
+        marquee.style.display = 'none';
+        window.overlayAPI.sendSelectionCancel();
+        return;
+      }
+      if (e.button !== 0) return;
+      dragging = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      marquee.style.left = startX + 'px';
+      marquee.style.top = startY + 'px';
+      marquee.style.width = '0px';
+      marquee.style.height = '0px';
+      marquee.style.display = 'block';
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const x = Math.min(startX, e.clientX);
+      const y = Math.min(startY, e.clientY);
+      const w = Math.abs(e.clientX - startX);
+      const h = Math.abs(e.clientY - startY);
+      marquee.style.left = x + 'px';
+      marquee.style.top = y + 'px';
+      marquee.style.width = w + 'px';
+      marquee.style.height = h + 'px';
+    });
+
+    document.addEventListener('mouseup', (e) => {
+      if (!dragging || e.button !== 0) return;
+      dragging = false;
+      marquee.style.display = 'none';
+
+      const x = Math.min(startX, e.clientX);
+      const y = Math.min(startY, e.clientY);
+      const width = Math.abs(e.clientX - startX);
+      const height = Math.abs(e.clientY - startY);
+
+      if (width < 4 || height < 4) {
+        window.overlayAPI.sendSelectionCancel();
+        return;
+      }
+
+      window.overlayAPI.sendSelectionComplete({ x, y, width, height });
+    });
+  </script>
+</body>
+</html>

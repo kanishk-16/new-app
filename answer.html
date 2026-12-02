@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Overlay</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      background: transparent;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13.5px;
+      color: #e8eaed;
+    }
+    .card {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: rgba(16, 18, 22, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 10px 14px;
+      -webkit-app-region: drag;
+    }
+    .card.interactive {
+      border-color: rgba(120, 190, 255, 0.45);
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      flex-shrink: 0;
+    }
+    .meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #f1f3f4;
+    }
+    .badge.mode-code {
+      background: rgba(88, 166, 255, 0.22);
+      color: #9ecbff;
+    }
+    .badge.mode-mcq {
+      background: rgba(70, 200, 140, 0.22);
+      color: #9be9c0;
+    }
+    .status {
+      font-size: 11.5px;
+      color: rgba(232, 234, 237, 0.65);
+    }
+    .actions {
+      display: flex;
+      gap: 6px;
+      -webkit-app-region: no-drag;
+    }
+    button {
+      background: rgba(255, 255, 255, 0.1);
+      color: #e8eaed;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 5px;
+      padding: 3px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+    .output {
+      flex: 1;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.5;
+      font-size: 13.5px;
+      color: #f1f3f4;
+      -webkit-app-region: no-drag;
+      padding-right: 4px;
+    }
+    .output.error {
+      color: #ff8a80;
+    }
+    .output::-webkit-scrollbar {
+      width: 6px;
+    }
+    .output::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 3px;
+    }
+    body.collapsed .card {
+      display: none;
+    }
+    #dot {
+      display: none;
+      width: 24px;
+      height: 24px;
+      margin: 4px;
+      border-radius: 50%;
+      background: rgba(16, 18, 22, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      cursor: grab;
+      -webkit-app-region: no-drag;
+    }
+    #dot.interactive {
+      border-color: rgba(120, 190, 255, 0.75);
+    }
+    body.collapsed #dot {
+      display: block;
+    }
+  </style>
+</head>
+<body class="collapsed">
+  <div id="dot" title="Drag to move, click to expand"></div>
+  <div id="card" class="card">
+    <div class="header">
+      <div class="meta">
+        <span id="modeBadge" class="badge mode-mcq">MCQ</span>
+        <span id="mouseBadge" class="badge">PASS</span>
+        <span id="statusText" class="status">Ready</span>
+      </div>
+      <div class="actions">
+        <button id="copyBtn" type="button">Copy</button>
+        <button id="clearBtn" type="button">Clear</button>
+        <button id="collapseBtn" type="button" title="Collapse to dot">−</button>
+      </div>
+    </div>
+    <div id="output" class="output"></div>
+  </div>
+
+  <script>
+    const SYSTEM_PROMPTS = {
+      mcq: 'A timed MCQ from a browser test. The image contains it. Reply exactly: "Answer: <letter>" then the option text on the next line, then ONE line of reasoning. No preamble.',
+      code: 'A timed coding problem. Output one fenced code block with a complete, runnable solution using the language/signature shown. Then one line with time and space complexity. No preamble.'
+    };
+
+    const dot = document.getElementById('dot');
+    const card = document.getElementById('card');
+    const modeBadge = document.getElementById('modeBadge');
+    const mouseBadge = document.getElementById('mouseBadge');
+    const statusText = document.getElementById('statusText');
+    const output = document.getElementById('output');
+    const copyBtn = document.getElementById('copyBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const collapseBtn = document.getElementById('collapseBtn');
+
+    let appConfig = {
+      apiBase: 'https://api.groq.com/openai/v1',
+      model: 'meta-llama/llama-4-scout-17b-16e-instruct',
+      apiKey: '',
+      autoCopy: true,
+      reasoningEffort: '',
+      fallbacks: []
+    };
+    let currentMode = 'mcq';
+    let lastSolvedMode = 'mcq';
+    let rawResponse = '';
+    let activeController = null;
+
+    function extractCopyText(text, mode) {
+      if (mode === 'code') {
+        const fenced = text.match(/```[a-zA-Z0-9_+-]*\r?\n([\s\S]*?)```/);
+        if (fenced && fenced[1]) {
+          return fenced[1].trimEnd();
+        }
+        return text.replace(/```[a-zA-Z0-9_+-]*\r?\n?/g, '').replace(/```/g, '').trim();
+      }
+      return text.trim();
+    }
+
+    function updateModeUI(mode) {
+      currentMode = mode;
+      modeBadge.textContent = mode.toUpperCase();
+      modeBadge.className = 'badge ' + (mode === 'code' ? 'mode-code' : 'mode-mcq');
+    }
+
+    window.overlayAPI.onInitConfig((cfg) => {
+      appConfig = { ...appConfig, ...cfg };
+    });
+
+    window.overlayAPI.onModeChanged((mode) => {
+      updateModeUI(mode);
+    });
+
+    window.overlayAPI.onMousePassthroughChanged((ignored) => {
+      mouseBadge.textContent = ignored ? 'PASS' : 'CLICK';
+      card.classList.toggle('interactive', !ignored);
+      dot.classList.toggle('interactive', !ignored);
+    });
+
+    window.overlayAPI.onCollapseStateChanged((collapsed) => {
+      document.body.classList.toggle('collapsed', collapsed);
+    });
+
+    window.overlayAPI.onCaptureError((msg) => {
+      if (activeController) {
+        activeController.abort();
+        activeController = null;
+      }
+      output.className = 'output error';
+      output.textContent = msg;
+      statusText.textContent = 'Error';
+    });
+
+    window.overlayAPI.onSolveImage(async ({ dataUrl, mode }) => {
+      updateModeUI(mode);
+      lastSolvedMode = mode;
+
+      if (activeController) {
+        activeController.abort();
+      }
+      activeController = new AbortController();
+      const signal = activeController.signal;
+
+      rawResponse = '';
+      output.className = 'output';
+      output.textContent = '';
+      statusText.textContent = 'Streaming...';
+
+      const primary = {
+        apiBase: appConfig.apiBase,
+        model: appConfig.model,
+        apiKey: appConfig.apiKey,
+        reasoningEffort: appConfig.reasoningEffort || ''
+      };
+      const isPlaceholder = (k) => typeof k === 'string' && /^PASTE_/i.test(k.trim());
+      const candidates = [primary, ...(Array.isArray(appConfig.fallbacks) ? appConfig.fallbacks : [])]
+        .filter((p) => p && p.apiBase && p.model && !isPlaceholder(p.apiKey));
+      const providers = candidates.length > 0 ? candidates : [primary];
+
+      const errors = [];
+      let succeeded = false;
+
+      try {
+        for (let i = 0; i < providers.length; i++) {
+          const provider = providers[i];
+          if (i > 0) {
+            statusText.textContent = `Fallback ${i}...`;
+          }
+
+          const base = (provider.apiBase || '').replace(/\/+$/, '');
+          const endpoint = base + '/chat/completions';
+          const headers = { 'Content-Type': 'application/json' };
+          if (provider.apiKey) {
+            headers['Authorization'] = 'Bearer ' + provider.apiKey;
+          }
+
+          const payloadObj = {
+            model: provider.model,
+            max_tokens: 1400,
+            stream: true,
+            messages: [
+              { role: 'system', content: SYSTEM_PROMPTS[mode] || SYSTEM_PROMPTS.mcq },
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: 'Solve this.' },
+                  { type: 'image_url', image_url: { url: dataUrl } }
+                ]
+              }
+            ]
+          };
+          if (provider.reasoningEffort) {
+            payloadObj.reasoning_effort = provider.reasoningEffort;
+          }
+
+          try {
+            const res = await fetch(endpoint, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify(payloadObj),
+              signal
+            });
+
+            if (!res.ok) {
+              const errText = await res.text().catch(() => '');
+              throw new Error(`HTTP ${res.status}${errText ? ': ' + errText : ''}`);
+            }
+
+            if (!res.body) {
+              throw new Error('Response body is empty.');
+            }
+
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder('utf-8');
+            let buffer = '';
+
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split(/\r?\n/);
+              buffer = lines.pop() || '';
+
+              for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed || !trimmed.startsWith('data:')) continue;
+                const payload = trimmed.slice(5).trim();
+                if (payload === '[DONE]') continue;
+
+                try {
+                  const parsed = JSON.parse(payload);
+                  const delta = parsed.choices?.[0]?.delta?.content;
+                  if (typeof delta === 'string' && delta.length > 0) {
+                    rawResponse += delta;
+                    output.textContent = rawResponse;
+                    output.scrollTop = output.scrollHeight;
+                  }
+                } catch (_) {
+                  // Ignore partial or non-JSON SSE chunks
+                }
+              }
+            }
+
+            succeeded = true;
+            break;
+          } catch (err) {
+            if (err && err.name === 'AbortError') throw err;
+            const msg = err && err.message ? err.message : String(err);
+            errors.push(`[${provider.model}] ${msg}`);
+            if (rawResponse.length > 0) {
+              break;
+            }
+          }
+        }
+
+        if (succeeded) {
+          statusText.textContent = 'Done';
+          if (appConfig.autoCopy && rawResponse) {
+            window.overlayAPI.copyText(extractCopyText(rawResponse, mode));
+          }
+        } else {
+          output.className = 'output error';
+          output.textContent = errors.join('\n') || 'All API endpoints failed.';
+          statusText.textContent = 'Error';
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        output.className = 'output error';
+        output.textContent = err && err.message ? err.message : String(err);
+        statusText.textContent = 'Error';
+      } finally {
+        activeController = null;
+      }
+    });
+
+    copyBtn.addEventListener('click', () => {
+      if (!rawResponse) return;
+      window.overlayAPI.copyText(extractCopyText(rawResponse, lastSolvedMode || currentMode));
+      statusText.textContent = 'Copied';
+    });
+
+    clearBtn.addEventListener('click', () => {
+      if (activeController) {
+        activeController.abort();
+        activeController = null;
+      }
+      rawResponse = '';
+      output.className = 'output';
+      output.textContent = '';
+      statusText.textContent = 'Ready';
+    });
+
+    collapseBtn.addEventListener('click', () => {
+      window.overlayAPI.toggleCollapse(true);
+    });
+
+    let dotDragging = false;
+    let dotMoved = false;
+    let dotStartX = 0;
+    let dotStartY = 0;
+    let dotLastX = 0;
+    let dotLastY = 0;
+
+    dot.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      dotDragging = true;
+      dotMoved = false;
+      dotStartX = e.screenX;
+      dotStartY = e.screenY;
+      dotLastX = e.screenX;
+      dotLastY = e.screenY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!dotDragging) return;
+      const dx = e.screenX - dotLastX;
+      const dy = e.screenY - dotLastY;
+      dotLastX = e.screenX;
+      dotLastY = e.screenY;
+      if (Math.abs(e.screenX - dotStartX) > 3 || Math.abs(e.screenY - dotStartY) > 3) {
+        dotMoved = true;
+      }
+      if (dx !== 0 || dy !== 0) {
+        window.overlayAPI.moveWindow(dx, dy);
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!dotDragging) return;
+      dotDragging = false;
+      if (!dotMoved) {
+        window.overlayAPI.toggleCollapse(false);
+      }
+    });
+  </script>
+</body>
+</html>
