@@ -63,6 +63,18 @@
       background: rgba(70, 200, 140, 0.22);
       color: #9be9c0;
     }
+    .badge.mode-answer {
+      background: rgba(245, 180, 70, 0.22);
+      color: #ffd584;
+    }
+    .badge.queue-badge {
+      display: none;
+      background: rgba(186, 130, 255, 0.24);
+      color: #dec2ff;
+    }
+    .badge.queue-badge.visible {
+      display: inline-block;
+    }
     .status {
       font-size: 11.5px;
       color: rgba(232, 234, 237, 0.65);
@@ -110,6 +122,8 @@
     }
     #dot {
       display: none;
+      align-items: center;
+      justify-content: center;
       width: 24px;
       height: 24px;
       margin: 4px;
@@ -118,14 +132,21 @@
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border: 1.5px solid rgba(255, 255, 255, 0.28);
+      color: #dec2ff;
+      font-size: 11px;
+      font-weight: 700;
+      user-select: none;
       cursor: grab;
       -webkit-app-region: no-drag;
+    }
+    #dot.has-queue {
+      border-color: rgba(186, 130, 255, 0.85);
     }
     #dot.interactive {
       border-color: rgba(120, 190, 255, 0.75);
     }
     body.collapsed #dot {
-      display: block;
+      display: flex;
     }
   </style>
 </head>
@@ -136,6 +157,7 @@
       <div class="meta">
         <span id="modeBadge" class="badge mode-mcq">MCQ</span>
         <span id="mouseBadge" class="badge">PASS</span>
+        <span id="queueBadge" class="badge queue-badge">Q: 0</span>
         <span id="statusText" class="status">Ready</span>
       </div>
       <div class="actions">
@@ -150,13 +172,15 @@
   <script>
     const SYSTEM_PROMPTS = {
       mcq: 'A timed MCQ from a browser test. The image contains it. Reply exactly: "Answer: <letter>" then the option text on the next line, then ONE line of reasoning. No preamble.',
-      code: 'A timed coding problem. Output one fenced code block with a complete, runnable solution using the language/signature shown. Then one line with time and space complexity. No preamble.'
+      code: 'A timed coding problem. Output one fenced code block with a complete, runnable solution using the language/signature shown. Then one line with time and space complexity. No preamble.',
+      answer: 'A written question from a test or assignment. If the image specifies a word, character, or sentence limit, follow that limit strictly; otherwise write a well-structured, concise answer. Use clear, natural, human-like language—avoid robotic phrasing, filler, markdown formatting, or preamble. Output only the final answer text.'
     };
 
     const dot = document.getElementById('dot');
     const card = document.getElementById('card');
     const modeBadge = document.getElementById('modeBadge');
     const mouseBadge = document.getElementById('mouseBadge');
+    const queueBadge = document.getElementById('queueBadge');
     const statusText = document.getElementById('statusText');
     const output = document.getElementById('output');
     const copyBtn = document.getElementById('copyBtn');
@@ -190,7 +214,9 @@
     function updateModeUI(mode) {
       currentMode = mode;
       modeBadge.textContent = mode.toUpperCase();
-      modeBadge.className = 'badge ' + (mode === 'code' ? 'mode-code' : 'mode-mcq');
+      const modeClass =
+        mode === 'code' ? 'mode-code' : mode === 'answer' ? 'mode-answer' : 'mode-mcq';
+      modeBadge.className = 'badge ' + modeClass;
     }
 
     window.overlayAPI.onInitConfig((cfg) => {
@@ -211,6 +237,24 @@
       document.body.classList.toggle('collapsed', collapsed);
     });
 
+    window.overlayAPI.onQueueChanged((count) => {
+      const n = Number(count) || 0;
+      if (n > 0) {
+        queueBadge.textContent = `Q: ${n}`;
+        queueBadge.classList.add('visible');
+        dot.textContent = String(n);
+        dot.classList.add('has-queue');
+        if (!activeController) {
+          statusText.textContent = `Queued ${n} screenshot${n > 1 ? 's' : ''}`;
+        }
+      } else {
+        queueBadge.textContent = 'Q: 0';
+        queueBadge.classList.remove('visible');
+        dot.textContent = '';
+        dot.classList.remove('has-queue');
+      }
+    });
+
     window.overlayAPI.onCaptureError((msg) => {
       if (activeController) {
         activeController.abort();
@@ -221,7 +265,14 @@
       statusText.textContent = 'Error';
     });
 
-    window.overlayAPI.onSolveImage(async ({ dataUrl, mode }) => {
+    window.overlayAPI.onSolveImage(async ({ dataUrl, dataUrls, mode }) => {
+      const images = Array.isArray(dataUrls)
+        ? dataUrls.filter(Boolean)
+        : dataUrl
+          ? [dataUrl]
+          : [];
+      if (images.length === 0) return;
+
       updateModeUI(mode);
       lastSolvedMode = mode;
 
@@ -234,7 +285,8 @@
       rawResponse = '';
       output.className = 'output';
       output.textContent = '';
-      statusText.textContent = 'Streaming...';
+      statusText.textContent =
+        images.length > 1 ? `Streaming (${images.length} imgs)...` : 'Streaming...';
 
       const primary = {
         apiBase: appConfig.apiBase,
@@ -264,6 +316,11 @@
             headers['Authorization'] = 'Bearer ' + provider.apiKey;
           }
 
+          const userPrompt =
+            images.length > 1
+              ? `Solve this. The question spans ${images.length} screenshots provided in order from top to bottom. Read and combine all screenshots completely before answering.`
+              : 'Solve this.';
+
           const payloadObj = {
             model: provider.model,
             max_tokens: 1400,
@@ -273,8 +330,8 @@
               {
                 role: 'user',
                 content: [
-                  { type: 'text', text: 'Solve this.' },
-                  { type: 'image_url', image_url: { url: dataUrl } }
+                  { type: 'text', text: userPrompt },
+                  ...images.map((url) => ({ type: 'image_url', image_url: { url } }))
                 ]
               }
             ]
@@ -379,6 +436,7 @@
       output.className = 'output';
       output.textContent = '';
       statusText.textContent = 'Ready';
+      window.overlayAPI.clearQueue();
     });
 
     collapseBtn.addEventListener('click', () => {

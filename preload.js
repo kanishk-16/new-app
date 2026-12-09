@@ -10,9 +10,11 @@ contextBridge.exposeInMainWorld('overlayAPI', {
   onSelectorImage: (cb) => ipcRenderer.on('selector-image', (_e, dataUrl) => cb(dataUrl)),
   onCollapseStateChanged: (cb) =>
     ipcRenderer.on('collapse-state-changed', (_e, collapsed) => cb(collapsed)),
+  onQueueChanged: (cb) => ipcRenderer.on('queue-changed', (_e, count) => cb(count)),
   sendSelectionComplete: (rect) => ipcRenderer.send('selection-complete', rect),
   sendSelectionCancel: () => ipcRenderer.send('selection-cancel'),
   copyText: (text) => ipcRenderer.send('copy-text', text),
   toggleCollapse: (collapsed) => ipcRenderer.send('set-collapsed', collapsed),
-  moveWindow: (dx, dy) => ipcRenderer.send('move-window', { dx, dy })
+  moveWindow: (dx, dy) => ipcRenderer.send('move-window', { dx, dy }),
+  clearQueue: () => ipcRenderer.send('clear-queue')
 });

@@ -11,12 +11,15 @@ const {
 const path = require('path');
 const config = require('./config.json');
 
+const MAX_QUEUED_IMAGES = 3;
+
 let answerWin = null;
 let selectWin = null;
 let selectTimeout = null;
 let frozenImage = null;
 let frozenDisplayWidth = 0;
-let lastCropDataUrl = null;
+let queuedImages = [];
+let lastBatchDataUrls = [];
 let currentMode = 'mcq';
 let ignoreMouse = true;
 let isCollapsed = true;
@@ -75,6 +78,7 @@ function createAnswerWindow() {
     answerWin.webContents.send('mode-changed', currentMode);
     answerWin.webContents.send('mouse-passthrough-changed', ignoreMouse);
     answerWin.webContents.send('collapse-state-changed', isCollapsed);
+    answerWin.webContents.send('queue-changed', queuedImages.length);
   });
 
   answerWin.on('closed', () => {
@@ -158,10 +162,14 @@ async function captureDisplayImage() {
   return { image: matched.thumbnail, display };
 }
 
-async function instantCapture() {
-  closeSelector();
+function sendQueueUpdated() {
+  if (!answerWin || answerWin.isDestroyed()) return;
+  answerWin.webContents.send('queue-changed', queuedImages.length);
+}
+
+async function captureResizedDisplayDataUrl() {
   const result = await captureDisplayImage();
-  if (!result) return;
+  if (!result) return null;
 
   let img = result.image;
   const maxWidth = Number(config.maxWidth) || 1600;
@@ -169,9 +177,31 @@ async function instantCapture() {
     img = img.resize({ width: maxWidth });
   }
 
-  const dataUrl = img.toDataURL();
-  lastCropDataUrl = dataUrl;
-  sendCropToAnswer(dataUrl);
+  return img.toDataURL();
+}
+
+async function queueCapture() {
+  closeSelector();
+  if (queuedImages.length >= MAX_QUEUED_IMAGES) {
+    sendErrorToAnswer(
+      `Queue full (max ${MAX_QUEUED_IMAGES} screenshots). Press Ctrl+Shift+Enter to send or Clear to reset.`
+    );
+    return;
+  }
+
+  const dataUrl = await captureResizedDisplayDataUrl();
+  if (!dataUrl) return;
+
+  queuedImages.push(dataUrl);
+  sendQueueUpdated();
+}
+
+async function instantCapture() {
+  closeSelector();
+  const dataUrl = await captureResizedDisplayDataUrl();
+  if (!dataUrl) return;
+
+  sendWithQueuedImages(dataUrl);
 }
 
 async function startCapture() {
@@ -236,16 +266,26 @@ function sendErrorToAnswer(message) {
   answerWin.webContents.send('capture-error', message);
 }
 
-function sendCropToAnswer(dataUrl) {
+function sendBatchToAnswer(dataUrls) {
   if (!answerWin || answerWin.isDestroyed()) return;
+  if (!Array.isArray(dataUrls) || dataUrls.length === 0) return;
   setCollapsed(false);
   if (!answerWin.isVisible()) {
     answerWin.showInactive();
   }
   answerWin.webContents.send('solve-image', {
-    dataUrl,
+    dataUrls,
     mode: currentMode
   });
+}
+
+function sendWithQueuedImages(newDataUrl) {
+  const prefix = queuedImages.slice(-(MAX_QUEUED_IMAGES - 1));
+  const batch = [...prefix, newDataUrl];
+  queuedImages = [];
+  lastBatchDataUrls = batch;
+  sendQueueUpdated();
+  sendBatchToAnswer(batch);
 }
 
 function registerShortcuts() {
@@ -254,11 +294,23 @@ function registerShortcuts() {
   });
 
   globalShortcut.register('CommandOrControl+Shift+Enter', () => {
-    if (!lastCropDataUrl) {
-      sendErrorToAnswer('No previous capture in memory. Press Ctrl+Shift+Space first.');
+    if (queuedImages.length > 0) {
+      const batch = [...queuedImages];
+      queuedImages = [];
+      lastBatchDataUrls = batch;
+      sendQueueUpdated();
+      sendBatchToAnswer(batch);
       return;
     }
-    sendCropToAnswer(lastCropDataUrl);
+    if (lastBatchDataUrls.length === 0) {
+      sendErrorToAnswer('No previous capture in memory. Press Ctrl+Shift+Space or Ctrl+Shift+X first.');
+      return;
+    }
+    sendBatchToAnswer(lastBatchDataUrls);
+  });
+
+  globalShortcut.register('CommandOrControl+Shift+A', () => {
+    queueCapture();
   });
 
   globalShortcut.register('CommandOrControl+Shift+1', () => {
@@ -270,6 +322,13 @@ function registerShortcuts() {
 
   globalShortcut.register('CommandOrControl+Shift+2', () => {
     currentMode = 'code';
+    if (answerWin && !answerWin.isDestroyed()) {
+      answerWin.webContents.send('mode-changed', currentMode);
+    }
+  });
+
+  globalShortcut.register('CommandOrControl+Shift+3', () => {
+    currentMode = 'answer';
     if (answerWin && !answerWin.isDestroyed()) {
       answerWin.webContents.send('mode-changed', currentMode);
     }
@@ -326,10 +385,9 @@ ipcMain.on('selection-complete', (_event, rect) => {
   }
 
   const dataUrl = cropped.toDataURL();
-  lastCropDataUrl = dataUrl;
 
   closeSelector();
-  sendCropToAnswer(dataUrl);
+  sendWithQueuedImages(dataUrl);
 });
 
 ipcMain.on('selection-cancel', () => {
@@ -350,6 +408,11 @@ ipcMain.on('move-window', (_event, { dx, dy }) => {
   if (!answerWin || answerWin.isDestroyed()) return;
   const [x, y] = answerWin.getPosition();
   answerWin.setPosition(Math.round(x + dx), Math.round(y + dy));
+});
+
+ipcMain.on('clear-queue', () => {
+  queuedImages = [];
+  sendQueueUpdated();
 });
 
 app.whenReady().then(() => {

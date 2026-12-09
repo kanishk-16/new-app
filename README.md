@@ -1,6 +1,6 @@
 # Stealth Screen-Overlay AI Assistant
 
-Non-activating, content-protected Electron overlay for answering on-screen MCQ and coding questions without stealing browser focus.
+Non-activating, content-protected Electron overlay for answering on-screen MCQ, coding, and written questions without stealing browser focus.
 
 ## Setup
 
@@ -37,19 +37,26 @@ Stop-Process -Name electron
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl+Shift+Space` | Capture display under cursor, open 45% dimmed region selector, drag to crop, and solve |
-| `Ctrl+Shift+X` | Instant full-screen capture of display under cursor and solve immediately (no drag) |
-| `Ctrl+Shift+Enter` | Re-send the last in-memory crop using the current mode |
+| `Ctrl+Shift+Space` | Capture display under cursor, open 45% dimmed region selector, drag to crop, and solve (includes any queued screenshots) |
+| `Ctrl+Shift+X` | Instant full-screen capture of display under cursor and solve immediately (includes any queued screenshots) |
+| `Ctrl+Shift+A` | Queue a full-screen screenshot (up to 3) for multi-part questions without sending yet |
+| `Ctrl+Shift+Enter` | Send all queued screenshots now, or re-send the last capture batch using the current mode |
 | `Ctrl+Shift+1` | Switch mode to `mcq` |
 | `Ctrl+Shift+2` | Switch mode to `code` |
+| `Ctrl+Shift+3` | Switch mode to `answer` (auto-follows any word/length limit in the screenshot, natural human-like prose) |
 | `Ctrl+Shift+H` | Hide / show the overlay window |
 | `Ctrl+Shift+M` | Toggle mouse pass-through (`PASS` ↔ `CLICK`) so you can drag/click the dot, click **Copy** / **Clear** / **−**, or scroll |
+
+### Multi-Screenshot Queue (for long / 2–3 part questions)
+- Press `Ctrl+Shift+A` to queue the current screen (up to 3 screenshots). The collapsed dot shows the queued count (`1`, `2`, `3`) and the card header shows `Q: <n>`.
+- Scroll to the next part and either press `Ctrl+Shift+X` / `Ctrl+Shift+Space` to capture the final part and send everything together, or press `Ctrl+Shift+A` again and then `Ctrl+Shift+Enter` to send the queue.
+- Pressing `Ctrl+Shift+Enter` after a batch completes re-runs all screenshots from that batch in the currently selected mode.
 
 ### Dot & Card Controls (when `CLICK` mode is active via `Ctrl+Shift+M`)
 - **Drag the dot** to reposition it anywhere on screen.
 - **Click the dot** to expand the `800×320` answer card.
 - **Click `−`** in the card header to collapse back to the dot.
-- **Click `Copy` / `Clear`** to copy the answer (code fences stripped in `code` mode) or clear the card.
+- **Click `Copy` / `Clear`** to copy the answer (code fences stripped in `code` mode) or clear the card and any queued screenshots.
 
 ## Configuration (`config.json`)
 
