@@ -16,5 +16,29 @@
       "model": "nvidia/nemotron-3.5-super-vl:free",
       "apiKey": "PASTE_OPENROUTER_KEY"
     }
-  ]
+  ],
+  "interview": {
+    "stt": {
+      "apiBase": "https://api.groq.com/openai/v1",
+      "model": "whisper-large-v3-turbo",
+      "fallbackModel": "whisper-large-v3",
+      "apiKey": "PASTE_GROQ_KEY",
+      "language": "en"
+    },
+    "providers": [
+      {
+        "apiBase": "https://api.groq.com/openai/v1",
+        "model": "openai/gpt-oss-120b",
+        "reasoningEffort": "low",
+        "apiKey": "PASTE_GROQ_KEY"
+      },
+      {
+        "apiBase": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "model": "gemini-3.5-flash-lite",
+        "reasoningEffort": "minimal",
+        "apiKey": "PASTE_GEMINI_KEY"
+      }
+    ],
+    "resumeContext": "PASTE_YOUR_SHORT_RESUME_SUMMARY_HERE"
+  }
 }

@@ -11,10 +11,13 @@ contextBridge.exposeInMainWorld('overlayAPI', {
   onCollapseStateChanged: (cb) =>
     ipcRenderer.on('collapse-state-changed', (_e, collapsed) => cb(collapsed)),
   onQueueChanged: (cb) => ipcRenderer.on('queue-changed', (_e, count) => cb(count)),
+  onInterviewToggle: (cb) => ipcRenderer.on('interview-toggle', () => cb()),
+  onInterviewCancel: (cb) => ipcRenderer.on('interview-cancel', () => cb()),
   sendSelectionComplete: (rect) => ipcRenderer.send('selection-complete', rect),
   sendSelectionCancel: () => ipcRenderer.send('selection-cancel'),
   copyText: (text) => ipcRenderer.send('copy-text', text),
   toggleCollapse: (collapsed) => ipcRenderer.send('set-collapsed', collapsed),
+  expandForAnswer: () => ipcRenderer.send('expand-for-answer'),
   moveWindow: (dx, dy) => ipcRenderer.send('move-window', { dx, dy }),
   clearQueue: () => ipcRenderer.send('clear-queue')
 });

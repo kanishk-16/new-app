@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <title>Overlay</title>
@@ -9,7 +10,9 @@
       margin: 0;
       padding: 0;
     }
-    html, body {
+
+    html,
+    body {
       width: 100vw;
       height: 100vh;
       background: transparent;
@@ -18,6 +21,7 @@
       font-size: 13.5px;
       color: #e8eaed;
     }
+
     .card {
       width: 100%;
       height: 100%;
@@ -31,9 +35,11 @@
       padding: 10px 14px;
       -webkit-app-region: drag;
     }
+
     .card.interactive {
       border-color: rgba(120, 190, 255, 0.45);
     }
+
     .header {
       display: flex;
       align-items: center;
@@ -41,11 +47,13 @@
       margin-bottom: 8px;
       flex-shrink: 0;
     }
+
     .meta {
       display: flex;
       align-items: center;
       gap: 8px;
     }
+
     .badge {
       font-size: 11px;
       font-weight: 600;
@@ -55,35 +63,53 @@
       background: rgba(255, 255, 255, 0.12);
       color: #f1f3f4;
     }
+
     .badge.mode-code {
       background: rgba(88, 166, 255, 0.22);
       color: #9ecbff;
     }
+
     .badge.mode-mcq {
       background: rgba(70, 200, 140, 0.22);
       color: #9be9c0;
     }
+
     .badge.mode-answer {
       background: rgba(245, 180, 70, 0.22);
       color: #ffd584;
     }
+
+    .badge.mode-interview {
+      background: rgba(240, 100, 160, 0.24);
+      color: #ffb3d1;
+    }
+
     .badge.queue-badge {
       display: none;
       background: rgba(186, 130, 255, 0.24);
       color: #dec2ff;
     }
+
     .badge.queue-badge.visible {
       display: inline-block;
     }
+
     .status {
       font-size: 11.5px;
       color: rgba(232, 234, 237, 0.65);
     }
+
+    .status.recording {
+      color: #ff8a80;
+      font-weight: 600;
+    }
+
     .actions {
       display: flex;
       gap: 6px;
       -webkit-app-region: no-drag;
     }
+
     button {
       background: rgba(255, 255, 255, 0.1);
       color: #e8eaed;
@@ -93,9 +119,11 @@
       font-size: 12px;
       cursor: pointer;
     }
+
     button:hover {
       background: rgba(255, 255, 255, 0.18);
     }
+
     .output {
       flex: 1;
       overflow-y: auto;
@@ -107,19 +135,24 @@
       -webkit-app-region: no-drag;
       padding-right: 4px;
     }
+
     .output.error {
       color: #ff8a80;
     }
+
     .output::-webkit-scrollbar {
       width: 6px;
     }
+
     .output::-webkit-scrollbar-thumb {
       background: rgba(255, 255, 255, 0.2);
       border-radius: 3px;
     }
+
     body.collapsed .card {
       display: none;
     }
+
     #dot {
       display: none;
       align-items: center;
@@ -139,17 +172,27 @@
       cursor: grab;
       -webkit-app-region: no-drag;
     }
+
     #dot.has-queue {
       border-color: rgba(186, 130, 255, 0.85);
     }
+
     #dot.interactive {
       border-color: rgba(120, 190, 255, 0.75);
     }
+
+    #dot.recording {
+      border-color: #ff5252;
+      background: rgba(180, 24, 24, 0.88);
+      color: #ffffff;
+    }
+
     body.collapsed #dot {
       display: flex;
     }
   </style>
 </head>
+
 <body class="collapsed">
   <div id="dot" title="Drag to move, click to expand"></div>
   <div id="card" class="card">
@@ -172,8 +215,9 @@
   <script>
     const SYSTEM_PROMPTS = {
       mcq: 'A timed MCQ from a browser test. The image contains it. Reply exactly: "Answer: <letter>" then the option text on the next line, then ONE line of reasoning. No preamble.',
-      code: 'A timed coding problem. Output one fenced code block with a complete, runnable solution using the language/signature shown. Then one line with time and space complexity. No preamble.',
-      answer: 'A written question from a test or assignment. If the image specifies a word, character, or sentence limit, follow that limit strictly; otherwise write a well-structured, concise answer. Use clear, natural, human-like language—avoid robotic phrasing, filler, markdown formatting, or preamble. Output only the final answer text.'
+      code: 'A timed coding problem. Silently analyze the problem, prove correctness, verify the optimal time-complexity against all constraints, and mentally dry-run the sample cases and tricky edge cases before writing code. Your solution MUST pass 100% of visible and hidden test cases. Match the exact language, function/class signature, and I/O format shown, including all required imports/headers. Handle all edge cases (empty/single inputs, min/max constraints, duplicates, negative/zero values, 64-bit integer overflow, modulo arithmetic if specified, floating-point precision, and fast I/O for stdin/stdout). Strictly NO comments of any kind (no inline comments, block comments, or docstrings) and NO debug output. Output ONLY one fenced code block containing the complete runnable code, followed by one short line with Time and Space complexity. No preamble or extra explanation.',
+      answer: 'A written question from a test or assignment. If the image specifies a word, character, or sentence limit, follow that limit strictly; otherwise write a well-structured, concise answer. Use clear, natural, human-like language—avoid robotic phrasing, filler, markdown formatting, or preamble. Output only the final answer text.',
+      interview: 'You are answering live in a technical/HR job interview on behalf of the candidate. Speak in first person ("I"). Be fast to scan while talking: give a 1-sentence direct answer followed by 3 to 4 short, punchy bullet points with concrete details or trade-offs. Use natural spoken language—no filler ("Great question!"), no long paragraphs, no markdown headers. IMPORTANT RULE ON RESUME USAGE: ONLY reference the candidate resume when the question explicitly asks about the candidate\'s own background, projects, internships, skills, achievements, or past behavioral experiences (e.g., "Tell me about yourself", "Walk me through a project", "Tell me about a time..."). For general technical/conceptual questions (DSA, OS, DBMS, networking, AWS, system design) or company/HR questions (e.g., "What do you know about this company?", "Why do you want to join us?"), answer the question directly on its own merits and DO NOT force or dump resume projects, internship names, or metrics into the answer.'
     };
 
     const dot = document.getElementById('dot');
@@ -193,12 +237,22 @@
       apiKey: '',
       autoCopy: true,
       reasoningEffort: '',
-      fallbacks: []
+      codeReasoningEffort: 'high',
+      fallbacks: [],
+      interview: null
     };
     let currentMode = 'mcq';
     let lastSolvedMode = 'mcq';
     let rawResponse = '';
     let activeController = null;
+    let interviewHistory = [];
+    let isRecording = false;
+    let mediaRecorder = null;
+    let recordingStream = null;
+    let recordedChunks = [];
+    let recordTimer = null;
+    let recordSeconds = 0;
+    let cancelPendingRecord = false;
 
     function extractCopyText(text, mode) {
       if (mode === 'code') {
@@ -215,7 +269,13 @@
       currentMode = mode;
       modeBadge.textContent = mode.toUpperCase();
       const modeClass =
-        mode === 'code' ? 'mode-code' : mode === 'answer' ? 'mode-answer' : 'mode-mcq';
+        mode === 'code'
+          ? 'mode-code'
+          : mode === 'answer'
+            ? 'mode-answer'
+            : mode === 'interview'
+              ? 'mode-interview'
+              : 'mode-mcq';
       modeBadge.className = 'badge ' + modeClass;
     }
 
@@ -323,7 +383,7 @@
 
           const payloadObj = {
             model: provider.model,
-            max_tokens: 1400,
+            max_tokens: mode === 'code' ? 16384 : 1400,
             stream: true,
             messages: [
               { role: 'system', content: SYSTEM_PROMPTS[mode] || SYSTEM_PROMPTS.mcq },
@@ -336,17 +396,32 @@
               }
             ]
           };
-          if (provider.reasoningEffort) {
-            payloadObj.reasoning_effort = provider.reasoningEffort;
+          const effort =
+            mode === 'code' && provider.reasoningEffort
+              ? (appConfig.codeReasoningEffort || 'high')
+              : provider.reasoningEffort;
+          if (effort) {
+            payloadObj.reasoning_effort = effort;
           }
+
+          const providerController = new AbortController();
+          const onOuterAbort = () => providerController.abort();
+          signal.addEventListener('abort', onOuterAbort, { once: true });
+          const timeoutMs = mode === 'code' ? 35000 : 20000;
+          let timedOut = false;
+          const timeoutId = setTimeout(() => {
+            timedOut = true;
+            providerController.abort();
+          }, timeoutMs);
 
           try {
             const res = await fetch(endpoint, {
               method: 'POST',
               headers,
               body: JSON.stringify(payloadObj),
-              signal
+              signal: providerController.signal
             });
+            clearTimeout(timeoutId);
 
             if (!res.ok) {
               const errText = await res.text().catch(() => '');
@@ -392,12 +467,19 @@
             succeeded = true;
             break;
           } catch (err) {
-            if (err && err.name === 'AbortError') throw err;
-            const msg = err && err.message ? err.message : String(err);
+            clearTimeout(timeoutId);
+            if (signal.aborted) throw err;
+            const msg = timedOut
+              ? `Timed out after ${Math.round(timeoutMs / 1000)}s`
+              : err && err.message
+                ? err.message
+                : String(err);
             errors.push(`[${provider.model}] ${msg}`);
             if (rawResponse.length > 0) {
               break;
             }
+          } finally {
+            signal.removeEventListener('abort', onOuterAbort);
           }
         }
 
@@ -421,6 +503,378 @@
       }
     });
 
+    function cleanupRecordingState() {
+      isRecording = false;
+      if (recordTimer) {
+        clearInterval(recordTimer);
+        recordTimer = null;
+      }
+      if (recordingStream) {
+        recordingStream.getTracks().forEach((t) => t.stop());
+        recordingStream = null;
+      }
+      mediaRecorder = null;
+      dot.classList.remove('recording');
+      if (!dot.classList.contains('has-queue')) {
+        dot.textContent = '';
+      }
+      statusText.classList.remove('recording');
+    }
+
+    async function transcribeAudioBlob(blob, signal) {
+      const stt = appConfig.interview && appConfig.interview.stt;
+      if (!stt || !stt.apiBase || !stt.apiKey || /^PASTE_/i.test(String(stt.apiKey).trim())) {
+        throw new Error('Interview STT is not configured in config.json (interview.stt.apiKey).');
+      }
+
+      const base = stt.apiBase.replace(/\/+$/, '');
+      const endpoint = base + '/audio/transcriptions';
+      const modelsToTry = [stt.model || 'whisper-large-v3-turbo'];
+      if (stt.fallbackModel && stt.fallbackModel !== modelsToTry[0]) {
+        modelsToTry.push(stt.fallbackModel);
+      }
+
+      let lastErr = null;
+      for (const sttModel of modelsToTry) {
+        const form = new FormData();
+        form.append('file', blob, 'question.webm');
+        form.append('model', sttModel);
+        form.append('response_format', 'json');
+        if (stt.language) {
+          form.append('language', stt.language);
+        }
+
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + stt.apiKey },
+            body: form,
+            signal
+          });
+          if (!res.ok) {
+            const errText = await res.text().catch(() => '');
+            throw new Error(`STT HTTP ${res.status}${errText ? ': ' + errText : ''}`);
+          }
+          const data = await res.json();
+          return (data && typeof data.text === 'string' ? data.text : '').trim();
+        } catch (err) {
+          if (signal && signal.aborted) throw err;
+          lastErr = err;
+        }
+      }
+      throw lastErr || new Error('Transcription failed.');
+    }
+
+    async function answerInterviewQuestion(transcript) {
+      updateModeUI('interview');
+      lastSolvedMode = 'interview';
+
+      if (activeController) {
+        activeController.abort();
+      }
+      activeController = new AbortController();
+      const signal = activeController.signal;
+
+      const headerPrefix = `Q: ${transcript}\n\n`;
+      rawResponse = '';
+      output.className = 'output';
+      output.textContent = headerPrefix;
+      statusText.textContent = 'Answering...';
+
+      const isPlaceholder = (k) => typeof k === 'string' && /^PASTE_/i.test(k.trim());
+      const interviewProviders =
+        appConfig.interview && Array.isArray(appConfig.interview.providers)
+          ? appConfig.interview.providers.filter((p) => p && p.apiBase && p.model && !isPlaceholder(p.apiKey))
+          : [];
+      const fallbackPrimary = {
+        apiBase: appConfig.apiBase,
+        model: appConfig.model,
+        apiKey: appConfig.apiKey,
+        reasoningEffort: 'minimal'
+      };
+      const providers =
+        interviewProviders.length > 0
+          ? interviewProviders
+          : [fallbackPrimary, ...(Array.isArray(appConfig.fallbacks) ? appConfig.fallbacks : [])].filter(
+              (p) => p && p.apiBase && p.model && !isPlaceholder(p.apiKey)
+            );
+
+      const resumeText =
+        appConfig.interview &&
+        typeof appConfig.interview.resumeContext === 'string' &&
+        !/^PASTE_/i.test(appConfig.interview.resumeContext.trim())
+          ? appConfig.interview.resumeContext.trim()
+          : '';
+
+      const systemContent = resumeText
+        ? `${SYSTEM_PROMPTS.interview}\n\nCANDIDATE RESUME:\n${resumeText}`
+        : SYSTEM_PROMPTS.interview;
+
+      const messages = [
+        { role: 'system', content: systemContent },
+        ...interviewHistory.slice(-8),
+        { role: 'user', content: `Interviewer asked: ${transcript}` }
+      ];
+
+      const errors = [];
+      let succeeded = false;
+
+      try {
+        for (let i = 0; i < providers.length; i++) {
+          const provider = providers[i];
+          if (i > 0) {
+            statusText.textContent = `Fallback ${i}...`;
+          }
+
+          const base = (provider.apiBase || '').replace(/\/+$/, '');
+          const endpoint = base + '/chat/completions';
+          const headers = { 'Content-Type': 'application/json' };
+          if (provider.apiKey) {
+            headers['Authorization'] = 'Bearer ' + provider.apiKey;
+          }
+
+          const payloadObj = {
+            model: provider.model,
+            max_tokens: 700,
+            stream: true,
+            messages
+          };
+          if (provider.reasoningEffort) {
+            payloadObj.reasoning_effort = provider.reasoningEffort;
+          }
+
+          const providerController = new AbortController();
+          const onOuterAbort = () => providerController.abort();
+          signal.addEventListener('abort', onOuterAbort, { once: true });
+          const timeoutMs = 12000;
+          let timedOut = false;
+          const timeoutId = setTimeout(() => {
+            timedOut = true;
+            providerController.abort();
+          }, timeoutMs);
+
+          try {
+            const res = await fetch(endpoint, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify(payloadObj),
+              signal: providerController.signal
+            });
+            clearTimeout(timeoutId);
+
+            if (!res.ok) {
+              const errText = await res.text().catch(() => '');
+              throw new Error(`HTTP ${res.status}${errText ? ': ' + errText : ''}`);
+            }
+            if (!res.body) {
+              throw new Error('Response body is empty.');
+            }
+
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder('utf-8');
+            let buffer = '';
+
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split(/\r?\n/);
+              buffer = lines.pop() || '';
+
+              for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed || !trimmed.startsWith('data:')) continue;
+                const payload = trimmed.slice(5).trim();
+                if (payload === '[DONE]') continue;
+
+                try {
+                  const parsed = JSON.parse(payload);
+                  const delta = parsed.choices?.[0]?.delta?.content;
+                  if (typeof delta === 'string' && delta.length > 0) {
+                    rawResponse += delta;
+                    output.textContent = headerPrefix + rawResponse;
+                    output.scrollTop = output.scrollHeight;
+                  }
+                } catch (_) {
+                  // Ignore partial SSE chunks
+                }
+              }
+            }
+
+            succeeded = true;
+            break;
+          } catch (err) {
+            clearTimeout(timeoutId);
+            if (signal.aborted) throw err;
+            const msg = timedOut
+              ? `Timed out after ${Math.round(timeoutMs / 1000)}s`
+              : err && err.message
+                ? err.message
+                : String(err);
+            errors.push(`[${provider.model}] ${msg}`);
+            if (rawResponse.length > 0) {
+              break;
+            }
+          } finally {
+            signal.removeEventListener('abort', onOuterAbort);
+          }
+        }
+
+        if (succeeded) {
+          statusText.textContent = 'Done';
+          if (rawResponse) {
+            interviewHistory.push({ role: 'user', content: `Interviewer asked: ${transcript}` });
+            interviewHistory.push({ role: 'assistant', content: rawResponse });
+            if (interviewHistory.length > 8) {
+              interviewHistory = interviewHistory.slice(-8);
+            }
+          }
+        } else {
+          output.className = 'output error';
+          output.textContent = errors.join('\n') || 'All interview endpoints failed.';
+          statusText.textContent = 'Error';
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        output.className = 'output error';
+        output.textContent = err && err.message ? err.message : String(err);
+        statusText.textContent = 'Error';
+      } finally {
+        activeController = null;
+      }
+    }
+
+    async function startInterviewRecording() {
+      if (isRecording) return;
+      cancelPendingRecord = false;
+      recordedChunks = [];
+
+      try {
+        const displayStream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: true
+        });
+        displayStream.getVideoTracks().forEach((t) => t.stop());
+        const audioTracks = displayStream.getAudioTracks();
+        if (!audioTracks || audioTracks.length === 0) {
+          throw new Error('No system loopback audio track available.');
+        }
+
+        recordingStream = new MediaStream(audioTracks);
+        const preferredMime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : MediaRecorder.isTypeSupported('audio/webm')
+            ? 'audio/webm'
+            : '';
+        const recorderOpts = preferredMime
+          ? { mimeType: preferredMime, audioBitsPerSecond: 48000 }
+          : {};
+
+        mediaRecorder = new MediaRecorder(recordingStream, recorderOpts);
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) {
+            recordedChunks.push(e.data);
+          }
+        };
+
+        mediaRecorder.onstop = async () => {
+          const wasCancelled = cancelPendingRecord;
+          const chunks = recordedChunks.slice();
+          const mime = (mediaRecorder && mediaRecorder.mimeType) || 'audio/webm';
+          cleanupRecordingState();
+
+          if (wasCancelled) {
+            statusText.textContent = 'Ready';
+            return;
+          }
+
+          window.overlayAPI.expandForAnswer();
+          const blob = new Blob(chunks, { type: mime });
+          if (blob.size < 1000) {
+            output.className = 'output error';
+            output.textContent = 'Recording was too short or silent. Press Numpad 5 to start, wait for the question, then press Numpad 5 again.';
+            statusText.textContent = 'Error';
+            return;
+          }
+
+          if (activeController) {
+            activeController.abort();
+          }
+          activeController = new AbortController();
+          const sttSignal = activeController.signal;
+
+          output.className = 'output';
+          output.textContent = '';
+          statusText.textContent = 'Transcribing...';
+
+          try {
+            const transcript = await transcribeAudioBlob(blob, sttSignal);
+            activeController = null;
+            if (!transcript || transcript.length < 2) {
+              output.className = 'output error';
+              output.textContent = 'No speech detected in system audio. Make sure the call audio is playing through your default Windows output device.';
+              statusText.textContent = 'Error';
+              return;
+            }
+            await answerInterviewQuestion(transcript);
+          } catch (err) {
+            activeController = null;
+            if (err && err.name === 'AbortError') return;
+            output.className = 'output error';
+            output.textContent = err && err.message ? err.message : String(err);
+            statusText.textContent = 'Error';
+          }
+        };
+
+        mediaRecorder.start(250);
+        isRecording = true;
+        recordSeconds = 0;
+        dot.classList.add('recording');
+        dot.textContent = '●';
+        statusText.classList.add('recording');
+        statusText.textContent = 'Listening... 0s';
+        recordTimer = setInterval(() => {
+          recordSeconds += 1;
+          statusText.textContent = `Listening... ${recordSeconds}s`;
+        }, 1000);
+      } catch (err) {
+        cleanupRecordingState();
+        window.overlayAPI.expandForAnswer();
+        output.className = 'output error';
+        output.textContent = `Audio capture failed: ${err && err.message ? err.message : String(err)}`;
+        statusText.textContent = 'Error';
+      }
+    }
+
+    function stopInterviewRecording(cancel = false) {
+      if (!isRecording || !mediaRecorder) return;
+      cancelPendingRecord = cancel;
+      try {
+        if (mediaRecorder.state !== 'inactive') {
+          mediaRecorder.stop();
+        } else {
+          cleanupRecordingState();
+        }
+      } catch (_) {
+        cleanupRecordingState();
+      }
+    }
+
+    window.overlayAPI.onInterviewToggle(() => {
+      if (isRecording) {
+        stopInterviewRecording(false);
+      } else {
+        startInterviewRecording();
+      }
+    });
+
+    window.overlayAPI.onInterviewCancel(() => {
+      if (isRecording) {
+        stopInterviewRecording(true);
+      }
+    });
+
     copyBtn.addEventListener('click', () => {
       if (!rawResponse) return;
       window.overlayAPI.copyText(extractCopyText(rawResponse, lastSolvedMode || currentMode));
@@ -428,10 +882,14 @@
     });
 
     clearBtn.addEventListener('click', () => {
+      if (isRecording) {
+        stopInterviewRecording(true);
+      }
       if (activeController) {
         activeController.abort();
         activeController = null;
       }
+      interviewHistory = [];
       rawResponse = '';
       output.className = 'output';
       output.textContent = '';
@@ -483,4 +941,5 @@
     });
   </script>
 </body>
+
 </html>

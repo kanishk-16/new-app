@@ -6,7 +6,8 @@ const {
   screen,
   ipcMain,
   clipboard,
-  Menu
+  Menu,
+  session
 } = require('electron');
 const path = require('path');
 const config = require('./config.json');
@@ -73,7 +74,9 @@ function createAnswerWindow() {
       apiKey: config.apiKey,
       autoCopy: Boolean(config.autoCopy),
       reasoningEffort: config.reasoningEffort || '',
-      fallbacks: Array.isArray(config.fallbacks) ? config.fallbacks : []
+      codeReasoningEffort: config.codeReasoningEffort || 'high',
+      fallbacks: Array.isArray(config.fallbacks) ? config.fallbacks : [],
+      interview: config.interview || null
     });
     answerWin.webContents.send('mode-changed', currentMode);
     answerWin.webContents.send('mouse-passthrough-changed', ignoreMouse);
@@ -184,7 +187,7 @@ async function queueCapture() {
   closeSelector();
   if (queuedImages.length >= MAX_QUEUED_IMAGES) {
     sendErrorToAnswer(
-      `Queue full (max ${MAX_QUEUED_IMAGES} screenshots). Press Ctrl+Shift+Enter to send or Clear to reset.`
+      `Queue full (max ${MAX_QUEUED_IMAGES} screenshots). Press Numpad - to send or Clear to reset.`
     );
     return;
   }
@@ -289,11 +292,19 @@ function sendWithQueuedImages(newDataUrl) {
 }
 
 function registerShortcuts() {
-  globalShortcut.register('CommandOrControl+Shift+Space', () => {
+  globalShortcut.register('num0', () => {
+    instantCapture();
+  });
+
+  globalShortcut.register('numdec', () => {
     startCapture();
   });
 
-  globalShortcut.register('CommandOrControl+Shift+Enter', () => {
+  globalShortcut.register('numadd', () => {
+    queueCapture();
+  });
+
+  globalShortcut.register('numsub', () => {
     if (queuedImages.length > 0) {
       const batch = [...queuedImages];
       queuedImages = [];
@@ -303,38 +314,56 @@ function registerShortcuts() {
       return;
     }
     if (lastBatchDataUrls.length === 0) {
-      sendErrorToAnswer('No previous capture in memory. Press Ctrl+Shift+Space or Ctrl+Shift+X first.');
+      sendErrorToAnswer('No previous capture in memory. Press Numpad 0 or Numpad . first.');
       return;
     }
     sendBatchToAnswer(lastBatchDataUrls);
   });
 
-  globalShortcut.register('CommandOrControl+Shift+A', () => {
-    queueCapture();
-  });
-
-  globalShortcut.register('CommandOrControl+Shift+1', () => {
+  globalShortcut.register('num1', () => {
     currentMode = 'mcq';
     if (answerWin && !answerWin.isDestroyed()) {
       answerWin.webContents.send('mode-changed', currentMode);
     }
   });
 
-  globalShortcut.register('CommandOrControl+Shift+2', () => {
+  globalShortcut.register('num2', () => {
     currentMode = 'code';
     if (answerWin && !answerWin.isDestroyed()) {
       answerWin.webContents.send('mode-changed', currentMode);
     }
   });
 
-  globalShortcut.register('CommandOrControl+Shift+3', () => {
+  globalShortcut.register('num3', () => {
     currentMode = 'answer';
     if (answerWin && !answerWin.isDestroyed()) {
       answerWin.webContents.send('mode-changed', currentMode);
     }
   });
 
-  globalShortcut.register('CommandOrControl+Shift+H', () => {
+  globalShortcut.register('num4', () => {
+    currentMode = 'interview';
+    if (answerWin && !answerWin.isDestroyed()) {
+      answerWin.webContents.send('mode-changed', currentMode);
+    }
+  });
+
+  globalShortcut.register('num5', () => {
+    if (!answerWin || answerWin.isDestroyed()) return;
+    currentMode = 'interview';
+    if (!answerWin.isVisible()) {
+      answerWin.showInactive();
+    }
+    answerWin.webContents.send('mode-changed', currentMode);
+    answerWin.webContents.send('interview-toggle');
+  });
+
+  globalShortcut.register('num6', () => {
+    if (!answerWin || answerWin.isDestroyed()) return;
+    answerWin.webContents.send('interview-cancel');
+  });
+
+  globalShortcut.register('nummult', () => {
     if (!answerWin || answerWin.isDestroyed()) return;
     if (answerWin.isVisible()) {
       answerWin.hide();
@@ -343,7 +372,7 @@ function registerShortcuts() {
     }
   });
 
-  globalShortcut.register('CommandOrControl+Shift+M', () => {
+  globalShortcut.register('numdiv', () => {
     if (!answerWin || answerWin.isDestroyed()) return;
     ignoreMouse = !ignoreMouse;
     if (ignoreMouse) {
@@ -352,10 +381,6 @@ function registerShortcuts() {
       answerWin.setIgnoreMouseEvents(false);
     }
     answerWin.webContents.send('mouse-passthrough-changed', ignoreMouse);
-  });
-
-  globalShortcut.register('CommandOrControl+Shift+X', () => {
-    instantCapture();
   });
 }
 
@@ -415,8 +440,28 @@ ipcMain.on('clear-queue', () => {
   sendQueueUpdated();
 });
 
+ipcMain.on('expand-for-answer', () => {
+  if (!answerWin || answerWin.isDestroyed()) return;
+  setCollapsed(false);
+  if (!answerWin.isVisible()) {
+    answerWin.showInactive();
+  }
+});
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
+  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen'] });
+      if (sources && sources.length > 0) {
+        callback({ video: sources[0], audio: 'loopback' });
+      } else {
+        callback({});
+      }
+    } catch (_err) {
+      callback({});
+    }
+  });
   createAnswerWindow();
   registerShortcuts();
 });
